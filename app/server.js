@@ -34,17 +34,18 @@ app.use(express.static(path.join(__dirname, 'static')));
 // `currentDraft` is the most recently *committed* saved draft (after the
 // artificial SAVE_COMMIT_DELAY_MS latency).
 //
-// `latestDraftContent` is updated synchronously when a /draft request is
-// accepted. /publish reads this so it always sees the newest save, including
-// one whose commit timeout has not fired yet.
+// `latestSavePromise` points at the newest in-flight save, if any. /publish
+// awaits the promise it sees at request entry so it publishes the newest save
+// that had arrived before publish, without publishing uncommitted content.
 //
 // `publishedDraft` is what /publish has marked as live.
 //
 // In a real app these would live in a database. For this assignment, in-memory
 // is fine — the bug is in the timing, not the storage.
 let currentDraft = '';
-let latestDraftContent = '';
 let publishedDraft = '';
+let latestSavePromise = null;
+let resetVersion = 0;
 
 // SAVE_COMMIT_DELAY_MS controls how long a /draft request takes to commit.
 // In production this would represent database write latency, network latency,
@@ -62,7 +63,7 @@ const SAVE_COMMIT_DELAY_MS = parseInt(process.env.SAVE_COMMIT_DELAY_MS || '200',
 //
 // Note the artificial delay: the draft is not committed to currentDraft
 // until SAVE_COMMIT_DELAY_MS milliseconds after the request arrives.
-app.post('/draft', (req, res) => {
+app.post('/draft', async (req, res) => {
   raceInstrument('ENTER', 'POST /draft', {
     requestType: 'save-draft',
     payload: req.body,
@@ -78,40 +79,55 @@ app.post('/draft', (req, res) => {
     return res.status(400).json({ error: 'content must be a string' });
   }
 
-  latestDraftContent = content;
+  const saveResetVersion = resetVersion;
 
   // Simulate write latency.
-  setTimeout(() => {
-    raceInstrument('PRE_COMMIT', 'POST /draft', {
-      requestType: 'save-draft',
-      payload: { content },
-    });
-    currentDraft = content;
-    raceInstrument('EXIT', 'POST /draft', {
-      requestType: 'save-draft',
-      outcome: 'committed',
-      payload: { content },
-      response: { ok: true, saved: content },
-    });
-    res.json({ ok: true, saved: content });
-  }, SAVE_COMMIT_DELAY_MS);
+  const savePromise = new Promise((resolve) => {
+    setTimeout(() => {
+      raceInstrument('PRE_COMMIT', 'POST /draft', {
+        requestType: 'save-draft',
+        payload: { content },
+        resetVersion: saveResetVersion,
+      });
+
+      if (saveResetVersion === resetVersion) {
+        currentDraft = content;
+      }
+      resolve(saveResetVersion === resetVersion);
+    }, SAVE_COMMIT_DELAY_MS);
+  });
+  latestSavePromise = savePromise;
+  const committed = await savePromise;
+  if (latestSavePromise === savePromise) {
+    latestSavePromise = null;
+  }
+  raceInstrument('EXIT', 'POST /draft', {
+    requestType: 'save-draft',
+    outcome: committed ? 'committed' : 'discarded_after_reset',
+    payload: { content },
+    response: { ok: true, saved: content },
+  });
+  res.json({ ok: true, saved: content });
 });
 
-// POST /publish — mark the most recent saved draft as live (including any
-// save still committing — see latestDraftContent).
-app.post('/publish', (req, res) => {
+// POST /publish — mark the most recent saved draft as live. If a save had
+// arrived before publish but is still committing, wait for it first.
+app.post('/publish', async (req, res) => {
+  const saveToPublish = latestSavePromise;
   raceInstrument('ENTER', 'POST /publish', {
     requestType: 'publish',
     payload: req.body,
     readCommittedDraft: currentDraft,
-    readLatestDraftBeforeAssign: latestDraftContent,
+    awaitingInFlightSave: Boolean(saveToPublish),
   });
-  publishedDraft = latestDraftContent;
+  if (saveToPublish) {
+    await saveToPublish;
+  }
+  publishedDraft = currentDraft;
   raceInstrument('EXIT', 'POST /publish', {
     requestType: 'publish',
     outcome: 'published',
     readCommittedDraft: currentDraft,
-    readLatestDraftBeforeAssign: latestDraftContent,
     response: { ok: true, published: publishedDraft },
   });
   res.json({ ok: true, published: publishedDraft });
@@ -140,9 +156,10 @@ app.get('/current', (req, res) => {
 // Reset endpoint for tests.
 app.post('/reset', (req, res) => {
   raceInstrument('ENTER', 'POST /reset', { requestType: 'reset' });
+  resetVersion += 1;
   currentDraft = '';
-  latestDraftContent = '';
   publishedDraft = '';
+  latestSavePromise = null;
   raceInstrument('EXIT', 'POST /reset', {
     requestType: 'reset',
     outcome: 'cleared',
