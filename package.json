@@ -5,6 +5,7 @@
   "main": "app/server.js",
   "scripts": {
     "start": "node app/server.js",
+    "harness": "node harness/run-race.js",
     "test": "node --test"
   },
   "dependencies": {

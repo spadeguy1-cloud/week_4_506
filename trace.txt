@@ -1,0 +1,34 @@
+[RACE_HARNESS] 2026-05-14T19:54:47.326Z mono=26.214ms Starting child server on port 34283 with SAVE_COMMIT_DELAY_MS=450, DEBUG_DRAFT_RACE=1
+[server-out] Draft editor running on http://localhost:34283
+SAVE_COMMIT_DELAY_MS = 450
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.413Z mono=83.319ms ENTER POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset"}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.414Z mono=83.404ms EXIT POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset","outcome":"cleared"}
+[RACE_HARNESS] 2026-05-14T19:54:47.419Z mono=118.330ms Server ready (POST /reset returned 200)
+[RACE_HARNESS] 2026-05-14T19:54:47.419Z mono=118.390ms --- scenario: save A and wait; save B without waiting; publish immediately ---
+[RACE_HARNESS] 2026-05-14T19:54:47.419Z mono=118.451ms action: POST /reset
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.421Z mono=90.593ms ENTER POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset"}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.421Z mono=90.643ms EXIT POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset","outcome":"cleared"}
+[RACE_HARNESS] 2026-05-14T19:54:47.422Z mono=121.174ms action: POST /draft { content: "draft A" } (await until HTTP completes)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.423Z mono=92.833ms ENTER POST /draft {"currentDraft":"","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft A"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.874Z mono=543.838ms PRE_COMMIT POST /draft {"currentDraft":"","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft A"}}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.875Z mono=544.031ms EXIT POST /draft {"currentDraft":"draft A","publishedDraft":"","requestType":"save-draft","outcome":"committed","payload":{"content":"draft A"},"response":{"ok":true,"saved":"draft A"}}
+[RACE_HARNESS] 2026-05-14T19:54:47.876Z mono=575.309ms   response: 200 {"ok":true,"saved":"draft A"} wall-time 454.0ms
+[RACE_HARNESS] 2026-05-14T19:54:47.876Z mono=575.361ms action: POST /draft { content: "draft B" } (promise started, not awaited)
+[RACE_HARNESS] 2026-05-14T19:54:47.877Z mono=575.766ms action: POST /publish (issued immediately after save B was sent)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.878Z mono=547.486ms ENTER POST /draft {"currentDraft":"draft A","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft B"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.879Z mono=548.087ms ENTER POST /publish {"currentDraft":"draft A","publishedDraft":"","requestType":"publish","payload":{},"readCurrentDraftBeforeAssign":"draft A"}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:47.879Z mono=548.139ms EXIT POST /publish {"currentDraft":"draft A","publishedDraft":"draft A","requestType":"publish","outcome":"published","readCurrentDraftBeforeAssign":"draft A","response":{"ok":true,"published":"draft A"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.328Z mono=997.352ms PRE_COMMIT POST /draft {"currentDraft":"draft A","publishedDraft":"draft A","requestType":"save-draft","payload":{"content":"draft B"}}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.328Z mono=997.622ms EXIT POST /draft {"currentDraft":"draft B","publishedDraft":"draft A","requestType":"save-draft","outcome":"committed","payload":{"content":"draft B"},"response":{"ok":true,"saved":"draft B"}}
+[RACE_HARNESS] 2026-05-14T19:54:48.330Z mono=1028.870ms overlap window finished in 453.5ms (both HTTP responses received)
+[RACE_HARNESS] 2026-05-14T19:54:48.330Z mono=1028.966ms   save B response:   200 {"ok":true,"saved":"draft B"} (453.5ms)
+[RACE_HARNESS] 2026-05-14T19:54:48.330Z mono=1028.989ms   publish response: 200 {"ok":true,"published":"draft A"} (2.7ms)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.333Z mono=1002.015ms ENTER GET /current {"currentDraft":"draft B","publishedDraft":"draft A","requestType":"read-current"}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.333Z mono=1002.063ms EXIT GET /current {"currentDraft":"draft B","publishedDraft":"draft A","requestType":"read-current","response":{"current":"draft B"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.334Z mono=1003.767ms ENTER GET /published {"currentDraft":"draft B","publishedDraft":"draft A","requestType":"read-published"}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T19:54:48.334Z mono=1003.800ms EXIT GET /published {"currentDraft":"draft B","publishedDraft":"draft A","requestType":"read-published","response":{"published":"draft A"}}
+[RACE_HARNESS] 2026-05-14T19:54:48.335Z mono=1034.155ms probe: GET /current -> {"current":"draft B"}
+[RACE_HARNESS] 2026-05-14T19:54:48.335Z mono=1034.191ms probe: GET /published -> {"published":"draft A"}
+[RACE_HARNESS] 2026-05-14T19:54:48.335Z mono=1034.201ms --- interpretation ---
+[RACE_HARNESS] 2026-05-14T19:54:48.335Z mono=1034.206ms RACE VISIBLE: publish bound to stale committed value "draft A" while save B later committed "draft B".
+[RACE_HARNESS] 2026-05-14T19:54:48.335Z mono=1034.211ms App instrumentation above should show POST /publish ENTER before POST /draft EXIT for save B.
