@@ -1,0 +1,33 @@
+[RACE_HARNESS] 2026-05-14T20:06:12.012Z mono=25.564ms Starting child server on port 45873 with SAVE_COMMIT_DELAY_MS=450, DEBUG_DRAFT_RACE=1
+[server-out] Draft editor running on http://localhost:45873
+SAVE_COMMIT_DELAY_MS = 450
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.101Z mono=85.449ms ENTER POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset"}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.102Z mono=85.542ms EXIT POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset","outcome":"cleared"}
+[RACE_HARNESS] 2026-05-14T20:06:12.107Z mono=120.367ms Server ready (POST /reset returned 200)
+[RACE_HARNESS] 2026-05-14T20:06:12.107Z mono=120.435ms --- scenario: save A and wait; save B without waiting; publish immediately ---
+[RACE_HARNESS] 2026-05-14T20:06:12.108Z mono=120.508ms action: POST /reset
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.109Z mono=93.268ms ENTER POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset"}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.109Z mono=93.321ms EXIT POST /reset {"currentDraft":"","publishedDraft":"","requestType":"reset","outcome":"cleared"}
+[RACE_HARNESS] 2026-05-14T20:06:12.110Z mono=123.334ms action: POST /draft { content: "draft A" } (await until HTTP completes)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.112Z mono=95.594ms ENTER POST /draft {"currentDraft":"","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft A"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.563Z mono=546.611ms PRE_COMMIT POST /draft {"currentDraft":"","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft A"},"resetVersion":2}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.563Z mono=546.852ms EXIT POST /draft {"currentDraft":"draft A","publishedDraft":"","requestType":"save-draft","outcome":"committed","payload":{"content":"draft A"},"response":{"ok":true,"saved":"draft A"}}
+[RACE_HARNESS] 2026-05-14T20:06:12.565Z mono=577.503ms   response: 200 {"ok":true,"saved":"draft A"} wall-time 454.1ms
+[RACE_HARNESS] 2026-05-14T20:06:12.565Z mono=577.558ms action: POST /draft { content: "draft B" } (promise started, not awaited)
+[RACE_HARNESS] 2026-05-14T20:06:12.565Z mono=577.941ms action: POST /publish (issued immediately after save B was sent)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.566Z mono=550.109ms ENTER POST /draft {"currentDraft":"draft A","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft B"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:12.567Z mono=550.761ms ENTER POST /publish {"currentDraft":"draft A","publishedDraft":"","requestType":"publish","payload":{},"readCommittedDraft":"draft A","awaitingInFlightSave":true}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.017Z mono=1000.857ms PRE_COMMIT POST /draft {"currentDraft":"draft A","publishedDraft":"","requestType":"save-draft","payload":{"content":"draft B"},"resetVersion":2}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.017Z mono=1001.045ms EXIT POST /draft {"currentDraft":"draft B","publishedDraft":"","requestType":"save-draft","outcome":"committed","payload":{"content":"draft B"},"response":{"ok":true,"saved":"draft B"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.018Z mono=1001.638ms EXIT POST /publish {"currentDraft":"draft B","publishedDraft":"draft B","requestType":"publish","outcome":"published","readCommittedDraft":"draft B","response":{"ok":true,"published":"draft B"}}
+[RACE_HARNESS] 2026-05-14T20:06:13.019Z mono=1032.367ms overlap window finished in 454.8ms (both HTTP responses received)
+[RACE_HARNESS] 2026-05-14T20:06:13.019Z mono=1032.460ms   save B response:   200 {"ok":true,"saved":"draft B"} (454.1ms)
+[RACE_HARNESS] 2026-05-14T20:06:13.019Z mono=1032.481ms   publish response: 200 {"ok":true,"published":"draft B"} (454.4ms)
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.021Z mono=1005.338ms ENTER GET /current {"currentDraft":"draft B","publishedDraft":"draft B","requestType":"read-current"}
+[DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.022Z mono=1005.401ms EXIT GET /current {"currentDraft":"draft B","publishedDraft":"draft B","requestType":"read-current","response":{"current":"draft B"}}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.023Z mono=1007.014ms ENTER GET /published {"currentDraft":"draft B","publishedDraft":"draft B","requestType":"read-published"}
+[server-err] [DRAFT_RACE_INSTRUMENT] 2026-05-14T20:06:13.023Z mono=1007.053ms EXIT GET /published {"currentDraft":"draft B","publishedDraft":"draft B","requestType":"read-published","response":{"published":"draft B"}}
+[RACE_HARNESS] 2026-05-14T20:06:13.024Z mono=1037.150ms probe: GET /current -> {"current":"draft B"}
+[RACE_HARNESS] 2026-05-14T20:06:13.024Z mono=1037.193ms probe: GET /published -> {"published":"draft B"}
+[RACE_HARNESS] 2026-05-14T20:06:13.024Z mono=1037.201ms --- interpretation ---
+[RACE_HARNESS] 2026-05-14T20:06:13.024Z mono=1037.207ms Publish saw latest draft B (no stale read in this timing window).
