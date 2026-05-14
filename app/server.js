@@ -6,6 +6,24 @@
 const express = require('express');
 const path = require('path');
 
+const DEBUG_DRAFT_RACE =
+  process.env.DEBUG_DRAFT_RACE === '1' || process.env.DEBUG_DRAFT_RACE === 'true';
+
+function raceInstrument(phase, route, extra = {}) {
+  if (!DEBUG_DRAFT_RACE) return;
+  const wall = new Date().toISOString();
+  const monoMs = performance.now().toFixed(3);
+  const snapshot = {
+    currentDraft,
+    publishedDraft,
+    ...extra,
+  };
+  // stderr so harness can separate app instrument lines from other stdout
+  console.error(
+    `[DRAFT_RACE_INSTRUMENT] ${wall} mono=${monoMs}ms ${phase} ${route} ${JSON.stringify(snapshot)}`,
+  );
+}
+
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'static')));
@@ -38,14 +56,34 @@ const SAVE_COMMIT_DELAY_MS = parseInt(process.env.SAVE_COMMIT_DELAY_MS || '200',
 // Note the artificial delay: the draft is not committed to currentDraft
 // until SAVE_COMMIT_DELAY_MS milliseconds after the request arrives.
 app.post('/draft', (req, res) => {
+  raceInstrument('ENTER', 'POST /draft', {
+    requestType: 'save-draft',
+    payload: req.body,
+  });
+
   const { content } = req.body;
   if (typeof content !== 'string') {
+    raceInstrument('EXIT', 'POST /draft', {
+      requestType: 'save-draft',
+      outcome: 'validation_error',
+      payload: req.body,
+    });
     return res.status(400).json({ error: 'content must be a string' });
   }
 
   // Simulate write latency.
   setTimeout(() => {
+    raceInstrument('PRE_COMMIT', 'POST /draft', {
+      requestType: 'save-draft',
+      payload: { content },
+    });
     currentDraft = content;
+    raceInstrument('EXIT', 'POST /draft', {
+      requestType: 'save-draft',
+      outcome: 'committed',
+      payload: { content },
+      response: { ok: true, saved: content },
+    });
     res.json({ ok: true, saved: content });
   }, SAVE_COMMIT_DELAY_MS);
 });
@@ -56,24 +94,50 @@ app.post('/draft', (req, res) => {
 // in flight (its timeout hasn't fired), publishedDraft will be set to the
 // older saved value, not the in-flight one.
 app.post('/publish', (req, res) => {
+  raceInstrument('ENTER', 'POST /publish', {
+    requestType: 'publish',
+    payload: req.body,
+    readCurrentDraftBeforeAssign: currentDraft,
+  });
   publishedDraft = currentDraft;
+  raceInstrument('EXIT', 'POST /publish', {
+    requestType: 'publish',
+    outcome: 'published',
+    readCurrentDraftBeforeAssign: currentDraft,
+    response: { ok: true, published: publishedDraft },
+  });
   res.json({ ok: true, published: publishedDraft });
 });
 
 // GET /published — return the currently published draft.
 app.get('/published', (req, res) => {
+  raceInstrument('ENTER', 'GET /published', { requestType: 'read-published' });
+  raceInstrument('EXIT', 'GET /published', {
+    requestType: 'read-published',
+    response: { published: publishedDraft },
+  });
   res.json({ published: publishedDraft });
 });
 
 // GET /current — return the currently saved (committed) draft.
 app.get('/current', (req, res) => {
+  raceInstrument('ENTER', 'GET /current', { requestType: 'read-current' });
+  raceInstrument('EXIT', 'GET /current', {
+    requestType: 'read-current',
+    response: { current: currentDraft },
+  });
   res.json({ current: currentDraft });
 });
 
 // Reset endpoint for tests.
 app.post('/reset', (req, res) => {
+  raceInstrument('ENTER', 'POST /reset', { requestType: 'reset' });
   currentDraft = '';
   publishedDraft = '';
+  raceInstrument('EXIT', 'POST /reset', {
+    requestType: 'reset',
+    outcome: 'cleared',
+  });
   res.json({ ok: true });
 });
 
