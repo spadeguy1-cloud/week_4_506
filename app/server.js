@@ -31,12 +31,19 @@ app.use(express.static(path.join(__dirname, 'static')));
 // ---------------------------------------------------------------------------
 // In-memory storage
 // ---------------------------------------------------------------------------
-// `currentDraft` is the most recent saved draft.
+// `currentDraft` is the most recently *committed* saved draft (after the
+// artificial SAVE_COMMIT_DELAY_MS latency).
+//
+// `latestDraftContent` is updated synchronously when a /draft request is
+// accepted. /publish reads this so it always sees the newest save, including
+// one whose commit timeout has not fired yet.
+//
 // `publishedDraft` is what /publish has marked as live.
 //
 // In a real app these would live in a database. For this assignment, in-memory
 // is fine — the bug is in the timing, not the storage.
 let currentDraft = '';
+let latestDraftContent = '';
 let publishedDraft = '';
 
 // SAVE_COMMIT_DELAY_MS controls how long a /draft request takes to commit.
@@ -71,6 +78,8 @@ app.post('/draft', (req, res) => {
     return res.status(400).json({ error: 'content must be a string' });
   }
 
+  latestDraftContent = content;
+
   // Simulate write latency.
   setTimeout(() => {
     raceInstrument('PRE_COMMIT', 'POST /draft', {
@@ -88,22 +97,21 @@ app.post('/draft', (req, res) => {
   }, SAVE_COMMIT_DELAY_MS);
 });
 
-// POST /publish — mark the most recent saved draft as live.
-//
-// THE BUG: this reads currentDraft *immediately*. If a /draft request is
-// in flight (its timeout hasn't fired), publishedDraft will be set to the
-// older saved value, not the in-flight one.
+// POST /publish — mark the most recent saved draft as live (including any
+// save still committing — see latestDraftContent).
 app.post('/publish', (req, res) => {
   raceInstrument('ENTER', 'POST /publish', {
     requestType: 'publish',
     payload: req.body,
-    readCurrentDraftBeforeAssign: currentDraft,
+    readCommittedDraft: currentDraft,
+    readLatestDraftBeforeAssign: latestDraftContent,
   });
-  publishedDraft = currentDraft;
+  publishedDraft = latestDraftContent;
   raceInstrument('EXIT', 'POST /publish', {
     requestType: 'publish',
     outcome: 'published',
-    readCurrentDraftBeforeAssign: currentDraft,
+    readCommittedDraft: currentDraft,
+    readLatestDraftBeforeAssign: latestDraftContent,
     response: { ok: true, published: publishedDraft },
   });
   res.json({ ok: true, published: publishedDraft });
@@ -133,6 +141,7 @@ app.get('/current', (req, res) => {
 app.post('/reset', (req, res) => {
   raceInstrument('ENTER', 'POST /reset', { requestType: 'reset' });
   currentDraft = '';
+  latestDraftContent = '';
   publishedDraft = '';
   raceInstrument('EXIT', 'POST /reset', {
     requestType: 'reset',
